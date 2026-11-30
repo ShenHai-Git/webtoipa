@@ -1,0 +1,53 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 解包工程
+        run: |
+          unzip -o project.zip -d .
+          ls -la
+          head -20 project.yml
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        run: xcodegen generate
+
+      - name: 编译（免签名）
+        run: |
+          xcodebuild -project myapp.xcodeproj \
+                     -target myapp \
+                     -sdk iphoneos \
+                     -configuration Release \
+                     CODE_SIGNING_ALLOWED=NO \
+                     CODE_SIGNING_REQUIRED=NO \
+                     CODE_SIGN_IDENTITY="" \
+                     SYMROOT="$PWD/build" \
+                     clean build
+
+      - name: 打包成 ipa
+        run: |
+          APP_PATH="build/Release-iphoneos/myapp.app"
+          ls -la "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry myapp.ipa Payload
+          ls -la myapp.ipa
+
+      - name: 上传 ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: myapp-ipa
+          path: myapp.ipa
+          retention-days: 30
